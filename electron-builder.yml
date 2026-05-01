@@ -1,0 +1,67 @@
+appId: uk.co.syncbook.app
+productName: SyncBook
+copyright: "Copyright © 2026 SyncBook"
+
+directories:
+  output: electron-dist
+  buildResources: electron/assets
+
+files:
+  - dist/**/*
+  - server/**/*
+  - drizzle/**/*
+  - shared/**/*
+  - node_modules/**/*
+  - electron/main.js
+  - electron/preload.js
+  - package.json
+  - "!**/*.map"
+  - "!**/*.test.*"
+  - "!**/test/**"
+  - "!**/.git/**"
+  - "!**/client/**"
+  - "!**/ml-service/**"
+
+extraResources:
+  - from: uploads
+    to: uploads
+    filter:
+      - ".gitkeep"
+
+win:
+  icon: electron/assets/icon.ico
+  target:
+    - target: nsis
+      arch: [x64]
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  installerIcon: electron/assets/icon.ico
+  uninstallerIcon: electron/assets/icon.ico
+  installerHeaderIcon: electron/assets/icon.ico
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: SyncBook
+
+mac:
+  icon: electron/assets/icon.icns
+  category: public.app-category.finance
+  target:
+    - target: dmg
+      arch: [x64, arm64]
+    - target: zip
+      arch: [x64, arm64]
+
+linux:
+  icon: electron/assets/icon.png
+  target:
+    - target: AppImage
+      arch: [x64]
+  category: Office
+
+publish:
+  provider: generic
+  url: https://releases.syncbook.co.uk
+
+afterSign: electron/scripts/notarize.js

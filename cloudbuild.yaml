@@ -1,0 +1,73 @@
+# ─── SyncBook — Cloud Build Pipeline ─────────────────────────────────────────
+# Triggered by: gcloud builds submit  OR  Cloud Build trigger on git push
+#
+# Pipeline:
+#   1. Build Docker image using Dockerfile.cloudrun
+#   2. Push image to Artifact Registry
+#   3. Deploy new revision to Cloud Run
+#
+# Required substitution variables (set in Cloud Build trigger or --substitutions):
+#   _PROJECT_ID   — GCP project ID (e.g. my-project-123456)
+#   _REGION       — GCP region     (e.g. europe-west2)
+#   _SERVICE      — Cloud Run service name (e.g. syncbook)
+#   _REPO         — Artifact Registry repo name (e.g. syncbook-repo)
+# ─────────────────────────────────────────────────────────────────────────────
+
+substitutions:
+  _PROJECT_ID: "YOUR_PROJECT_ID"
+  _REGION: "europe-west2"
+  _SERVICE: "syncbook"
+  _REPO: "syncbook-repo"
+
+steps:
+  # ── Step 1: Build the Docker image ─────────────────────────────────────────
+  - name: "gcr.io/cloud-builders/docker"
+    id: "build"
+    args:
+      - "build"
+      - "-f"
+      - "Dockerfile.cloudrun"
+      - "-t"
+      - "${_REGION}-docker.pkg.dev/${_PROJECT_ID}/${_REPO}/${_SERVICE}:${SHORT_SHA}"
+      - "-t"
+      - "${_REGION}-docker.pkg.dev/${_PROJECT_ID}/${_REPO}/${_SERVICE}:latest"
+      - "."
+
+  # ── Step 2: Push image to Artifact Registry ────────────────────────────────
+  - name: "gcr.io/cloud-builders/docker"
+    id: "push"
+    args:
+      - "push"
+      - "--all-tags"
+      - "${_REGION}-docker.pkg.dev/${_PROJECT_ID}/${_REPO}/${_SERVICE}"
+
+  # ── Step 3: Deploy to Cloud Run ────────────────────────────────────────────
+  - name: "gcr.io/google.com/cloudsdktool/cloud-sdk"
+    id: "deploy"
+    entrypoint: "gcloud"
+    args:
+      - "run"
+      - "deploy"
+      - "${_SERVICE}"
+      - "--image=${_REGION}-docker.pkg.dev/${_PROJECT_ID}/${_REPO}/${_SERVICE}:${SHORT_SHA}"
+      - "--region=${_REGION}"
+      - "--platform=managed"
+      - "--allow-unauthenticated"
+      - "--port=8080"
+      - "--memory=512Mi"
+      - "--cpu=1"
+      - "--min-instances=0"
+      - "--max-instances=10"
+      - "--add-cloudsql-instances=${_PROJECT_ID}:${_REGION}:syncbook-db"
+      - "--set-env-vars=NODE_ENV=production"
+      - "--set-secrets=DATABASE_URL=syncbook-db-url:latest,JWT_SECRET=syncbook-jwt-secret:latest"
+
+images:
+  - "${_REGION}-docker.pkg.dev/${_PROJECT_ID}/${_REPO}/${_SERVICE}:${SHORT_SHA}"
+  - "${_REGION}-docker.pkg.dev/${_PROJECT_ID}/${_REPO}/${_SERVICE}:latest"
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+  machineType: "E2_HIGHCPU_8"
+
+timeout: "1200s"

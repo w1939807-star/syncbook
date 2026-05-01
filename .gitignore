@@ -1,0 +1,37 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build output
+dist/
+.vite/
+
+# Environment
+.env
+.env.local
+.env.production
+
+# Uploads (user files — not committed)
+uploads/
+!uploads/.gitkeep
+!uploads/demo/
+
+# Logs
+*.log
+logs/
+
+# ML service
+ml-service/__pycache__/
+ml-service/*.pyc
+ml-service/trained_model/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/settings.json
+.idea/
+
+# Drizzle migrations (generated)
+drizzle/meta/

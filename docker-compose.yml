@@ -1,0 +1,121 @@
+version: "3.9"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# SyncBook — Full System Docker Compose
+#
+# Services:
+#   1. syncbook-app    → Node.js backend (Express + tRPC) + React frontend
+#   2. syncbook-ml     → Python FastAPI AI/ML microservice
+#   3. syncbook-db     → MySQL 8 database
+#
+# Usage:
+#   docker-compose up --build          # Build and start all services
+#   docker-compose up -d               # Start in background
+#   docker-compose logs -f syncbook-ml # Follow ML service logs
+#   docker-compose down                # Stop all services
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+
+  # ── MySQL Database ──────────────────────────────────────────────────────────
+  syncbook-db:
+    image: mysql:8.0
+    container_name: syncbook-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-syncbook_root_2024}
+      MYSQL_DATABASE: syncbook
+      MYSQL_USER: syncbook_user
+      MYSQL_PASSWORD: ${DB_PASSWORD:-syncbook_pass_2024}
+    ports:
+      - "3306:3306"
+    volumes:
+      - syncbook_db_data:/var/lib/mysql
+      - ./docker/mysql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${DB_ROOT_PASSWORD:-syncbook_root_2024}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - syncbook-network
+
+  # ── Python FastAPI ML Microservice ──────────────────────────────────────────
+  syncbook-ml:
+    build:
+      context: ./ml-service
+      dockerfile: Dockerfile
+    container_name: syncbook-ml
+    restart: unless-stopped
+    environment:
+      ML_API_KEY: ${ML_API_KEY:-syncbook-ml-secret-key-2024}
+      PORT: 8001
+    ports:
+      - "8001:8001"
+    volumes:
+      - syncbook_ml_models:/app/models
+      - syncbook_ml_feedback:/app/feedback
+    healthcheck:
+      test: ["CMD", "curl", "-f", "-H", "X-API-Key: ${ML_API_KEY:-syncbook-ml-secret-key-2024}", "http://localhost:8001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    networks:
+      - syncbook-network
+
+  # ── Node.js Application Server ──────────────────────────────────────────────
+  syncbook-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: syncbook-app
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    depends_on:
+      syncbook-db:
+        condition: service_healthy
+      syncbook-ml:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: mysql://syncbook_user:${DB_PASSWORD:-syncbook_pass_2024}@syncbook-db:3306/syncbook
+      JWT_SECRET: ${JWT_SECRET:-change-this-in-production-jwt-secret}
+      ML_SERVICE_URL: http://syncbook-ml:8001
+      ML_API_KEY: ${ML_API_KEY:-syncbook-ml-secret-key-2024}
+      GOOGLE_VISION_API_KEY: ${GOOGLE_VISION_API_KEY}
+    volumes:
+      - syncbook_uploads:/app/uploads
+      - syncbook_downloads:/app/server/public/downloads
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    networks:
+      - syncbook-network
+
+# ─── Volumes ──────────────────────────────────────────────────────────────────
+volumes:
+  syncbook_db_data:
+    driver: local
+  syncbook_ml_models:
+    driver: local
+  syncbook_ml_feedback:
+    driver: local
+  syncbook_uploads:
+    driver: local
+  syncbook_downloads:
+    driver: local
+
+# ─── Network ──────────────────────────────────────────────────────────────────
+networks:
+  syncbook-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
